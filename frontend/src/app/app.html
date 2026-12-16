@@ -1,0 +1,156 @@
+<a
+  href="#main-content"
+  class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-indigo-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+>
+  Skip to main content
+</a>
+
+<div class="flex min-h-screen bg-slate-50 text-slate-900">
+  <!-- Mobile Backdrop -->
+  @if (mobileNavOpen()) {
+    <div
+      class="fixed inset-0 z-30 bg-slate-900/50 lg:hidden"
+      aria-hidden="true"
+      (click)="mobileNavOpen.set(false)"
+    ></div>
+  }
+
+  <!-- Sidebar -->
+  <aside
+    id="primary-sidebar"
+    aria-label="Workspace navigation"
+    (keydown.escape)="mobileNavOpen.set(false)"
+    class="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-slate-950 text-slate-200 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0"
+    [class.-translate-x-full]="!mobileNavOpen()"
+    [class.translate-x-0]="mobileNavOpen()"
+  >
+    <!-- Brand -->
+    <div class="flex items-center justify-between border-b border-slate-800 px-5 py-5">
+      <div class="flex items-center gap-3">
+        <div
+          class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 font-mono text-sm font-bold text-white shadow-sm"
+          aria-hidden="true"
+        >
+          IVM
+        </div>
+        <div>
+          <p class="text-sm font-bold tracking-tight text-white">Inventory Console</p>
+          <p class="text-[11px] text-slate-300">Angular • NestJS • PG 17</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        (click)="mobileNavOpen.set(false)"
+        class="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-900 hover:text-white lg:hidden"
+        aria-label="Close navigation menu"
+      >
+        <span aria-hidden="true">✕</span>
+      </button>
+    </div>
+
+    <!-- Navigation -->
+    <nav aria-label="Primary navigation" class="flex-1 space-y-1.5 px-3 py-5">
+      @for (item of navItems; track item.path) {
+        <a
+          [routerLink]="item.path"
+          (click)="mobileNavOpen.set(false)"
+          routerLinkActive="bg-indigo-600 text-white shadow-xs"
+          ariaCurrentWhenActive="page"
+          class="flex min-h-11 items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-900 hover:text-white"
+        >
+          <span>{{ item.label }}</span>
+          <span
+            class="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-200"
+            aria-hidden="true"
+          >
+            {{ item.badge }}
+          </span>
+        </a>
+      }
+    </nav>
+
+    <!-- Live DB Status Card -->
+    <div class="border-t border-slate-800 p-4">
+      <button
+        type="button"
+        (click)="refreshHealth()"
+        [attr.aria-label]="'System health: ' + dbStatusLabel() + '. Activate to recheck PostgreSQL connection.'"
+        class="min-h-11 w-full rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-left transition hover:border-slate-700"
+      >
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+            System Health
+          </span>
+          <span
+            aria-hidden="true"
+            class="h-2.5 w-2.5 rounded-full"
+            [class.bg-emerald-400]="dbHealthy() === true"
+            [class.bg-rose-500]="dbHealthy() === false"
+            [class.bg-amber-400]="dbHealthy() === null"
+          ></span>
+        </div>
+        <p class="mt-1 text-xs font-semibold text-white">{{ dbStatusLabel() }}</p>
+        <p class="mt-0.5 font-mono text-[10px] text-slate-300">GET /api/health (click to test)</p>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="flex min-w-0 flex-1 flex-col">
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md sm:px-6">
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          (click)="mobileNavOpen.set(true)"
+          [attr.aria-expanded]="mobileNavOpen()"
+          aria-controls="primary-sidebar"
+          class="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 lg:hidden"
+          aria-label="Open navigation menu"
+        >
+          <span aria-hidden="true">☰</span>
+        </button>
+        <div
+          class="hidden items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 font-mono text-[11px] text-slate-700 sm:flex"
+          aria-label="Application stack endpoints"
+        >
+          <span class="font-semibold text-indigo-700">Angular :4200</span>
+          <span aria-hidden="true">→</span>
+          <span class="font-semibold text-emerald-800">NestJS :3000/api</span>
+          <span aria-hidden="true">→</span>
+          <span class="font-semibold text-sky-800">PostgreSQL :5432</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button
+          type="button"
+          (click)="traceService.toggleDrawer()"
+          [attr.aria-expanded]="traceService.drawerOpen()"
+          aria-controls="request-inspector-drawer"
+          [attr.aria-label]="'Toggle Request Inspector drawer, ' + traceService.entries().length + ' captured requests'"
+          class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-slate-950 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+        >
+          <span class="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true"></span>
+          <span>Request Inspector</span>
+          <span class="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-indigo-200">
+            {{ traceService.entries().length }}
+          </span>
+          @if (traceService.errorCount() > 0) {
+            <span class="rounded-md bg-rose-500/25 px-1.5 py-0.5 font-mono text-[10px] text-rose-200">
+              {{ traceService.errorCount() }} err
+            </span>
+          }
+        </button>
+      </div>
+    </header>
+
+    <!-- Page Content -->
+    <main id="main-content" tabindex="-1" class="mx-auto w-full max-w-7xl flex-1 p-4 focus:outline-none sm:p-6 lg:p-8">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<app-toast-container />
+<app-request-inspector-drawer />

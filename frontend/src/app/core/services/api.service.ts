@@ -1,0 +1,172 @@
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  AdjustStockRequest,
+  ApiErrorPayload,
+  Category,
+  CreateCategoryRequest,
+  CreateProductRequest,
+  DashboardSummary,
+  HealthStatus,
+  PaginatedMovements,
+  PaginatedProducts,
+  Product,
+  ProductQueryParams,
+  StockAdjustmentResponse,
+  StockMovementType,
+  UpdateCategoryRequest,
+  UpdateProductRequest,
+} from '../models/inventory.models';
+
+export interface ParsedApiError {
+  statusCode: number;
+  message: string;
+  fieldErrors: Record<string, string[]>;
+  requestId?: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+  readonly baseUrl = 'http://localhost:3000/api';
+
+  checkHealth(): Observable<HealthStatus> {
+    return this.http.get<HealthStatus>(`${this.baseUrl}/health`);
+  }
+
+  getDashboardSummary(): Observable<DashboardSummary> {
+    return this.http.get<DashboardSummary>(`${this.baseUrl}/dashboard/summary`);
+  }
+
+  // --- Categories ---
+  getCategories(): Observable<Category[]> {
+    return this.http.get<Category[]>(`${this.baseUrl}/categories`);
+  }
+
+  createCategory(payload: CreateCategoryRequest): Observable<Category> {
+    return this.http.post<Category>(`${this.baseUrl}/categories`, payload);
+  }
+
+  updateCategory(id: string, payload: UpdateCategoryRequest): Observable<Category> {
+    return this.http.patch<Category>(`${this.baseUrl}/categories/${id}`, payload);
+  }
+
+  deleteCategory(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/categories/${id}`);
+  }
+
+  // --- Products ---
+  getProducts(query: ProductQueryParams = {}): Observable<PaginatedProducts> {
+    let params = new HttpParams();
+    if (query.search?.trim()) params = params.set('search', query.search.trim());
+    if (query.categoryId) params = params.set('categoryId', query.categoryId);
+    if (query.stockStatus && query.stockStatus !== 'all') {
+      params = params.set('stockStatus', query.stockStatus);
+    }
+    if (query.sortBy) params = params.set('sortBy', query.sortBy);
+    if (query.sortOrder) params = params.set('sortOrder', query.sortOrder);
+    if (query.page) params = params.set('page', String(query.page));
+    if (query.limit) params = params.set('limit', String(query.limit));
+
+    return this.http.get<PaginatedProducts>(`${this.baseUrl}/products`, { params });
+  }
+
+  getProduct(id: string): Observable<Product> {
+    return this.http.get<Product>(`${this.baseUrl}/products/${id}`);
+  }
+
+  createProduct(payload: CreateProductRequest): Observable<Product> {
+    return this.http.post<Product>(`${this.baseUrl}/products`, payload);
+  }
+
+  updateProduct(id: string, payload: UpdateProductRequest): Observable<Product> {
+    return this.http.patch<Product>(`${this.baseUrl}/products/${id}`, payload);
+  }
+
+  deleteProduct(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/products/${id}`);
+  }
+
+  // --- Stock Adjustments & Movements ---
+  adjustStock(
+    productId: string,
+    payload: AdjustStockRequest,
+  ): Observable<StockAdjustmentResponse> {
+    return this.http.post<StockAdjustmentResponse>(
+      `${this.baseUrl}/products/${productId}/stock-adjustments`,
+      payload,
+    );
+  }
+
+  getStockMovements(paramsObj: {
+    productId?: string;
+    type?: StockMovementType | '';
+    search?: string;
+    page?: number;
+    limit?: number;
+  } = {}): Observable<PaginatedMovements> {
+    let params = new HttpParams();
+    if (paramsObj.productId) params = params.set('productId', paramsObj.productId);
+    if (paramsObj.type) params = params.set('type', paramsObj.type);
+    if (paramsObj.search?.trim()) params = params.set('search', paramsObj.search.trim());
+    if (paramsObj.page) params = params.set('page', String(paramsObj.page));
+    if (paramsObj.limit) params = params.set('limit', String(paramsObj.limit));
+
+    return this.http.get<PaginatedMovements>(`${this.baseUrl}/stock-movements`, {
+      params,
+    });
+  }
+
+  /**
+   * Direct raw request helper used by the Live Architecture Inspector
+   * so users can run guardrail demos (e.g., invalid DTO -> 400, quantity patch -> 400).
+   */
+  sendDemoRequest(
+    method: 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Observable<unknown> {
+    const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    const url = `${this.baseUrl}${cleanPath}`;
+    if (method === 'POST') return this.http.post(url, body);
+    if (method === 'PATCH') return this.http.patch(url, body);
+    return this.http.delete(url);
+  }
+
+  parseError(err: unknown): ParsedApiError {
+    if (!(err instanceof HttpErrorResponse)) {
+      return {
+        statusCode: 500,
+        message: 'Unexpected client error occurred.',
+        fieldErrors: {},
+      };
+    }
+
+    if (err.status === 0) {
+      return {
+        statusCode: 0,
+        message:
+          'Cannot reach NestJS API at http://localhost:3000/api. Ensure the backend server is running.',
+        fieldErrors: {},
+      };
+    }
+
+    const payload = (err.error ?? {}) as Partial<ApiErrorPayload>;
+    const fieldErrors: Record<string, string[]> = {};
+    if (Array.isArray(payload.details)) {
+      for (const item of payload.details) {
+        if (item.field) {
+          fieldErrors[item.field] = item.constraints ?? [];
+        }
+      }
+    }
+
+    return {
+      statusCode: payload.statusCode ?? err.status,
+      message: payload.message ?? err.message ?? 'Request failed',
+      fieldErrors,
+      requestId: payload.requestId,
+    };
+  }
+}
