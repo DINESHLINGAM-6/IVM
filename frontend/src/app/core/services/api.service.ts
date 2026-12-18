@@ -4,15 +4,18 @@ import { Observable } from 'rxjs';
 import {
   AdjustStockRequest,
   ApiErrorPayload,
+  CacheBenchmarkResult,
   Category,
   CreateCategoryRequest,
   CreateProductRequest,
   DashboardSummary,
+  FirebaseHealthSnapshot,
   HealthStatus,
   PaginatedMovements,
   PaginatedProducts,
   Product,
   ProductQueryParams,
+  RedisHealthSnapshot,
   StockAdjustmentResponse,
   StockMovementType,
   UpdateCategoryRequest,
@@ -33,6 +36,31 @@ export class ApiService {
 
   checkHealth(): Observable<HealthStatus> {
     return this.http.get<HealthStatus>(`${this.baseUrl}/health`);
+  }
+
+  getCacheStats(): Observable<RedisHealthSnapshot> {
+    return this.http.get<RedisHealthSnapshot>(`${this.baseUrl}/cache/stats`);
+  }
+
+  invalidateCache(): Observable<{ invalidated: boolean; redisAvailable: boolean; timestamp: string }> {
+    return this.http.post<{ invalidated: boolean; redisAvailable: boolean; timestamp: string }>(
+      `${this.baseUrl}/cache/invalidate`,
+      {},
+    );
+  }
+
+  runCacheBenchmark(productId?: string): Observable<CacheBenchmarkResult> {
+    let params = new HttpParams();
+    if (productId) params = params.set('productId', productId);
+    return this.http.get<CacheBenchmarkResult>(`${this.baseUrl}/cache/benchmark`, {
+      params,
+    });
+  }
+
+  getRealtimeStatus(): Observable<FirebaseHealthSnapshot & { streamPath: string }> {
+    return this.http.get<FirebaseHealthSnapshot & { streamPath: string }>(
+      `${this.baseUrl}/realtime/status`,
+    );
   }
 
   getDashboardSummary(): Observable<DashboardSummary> {

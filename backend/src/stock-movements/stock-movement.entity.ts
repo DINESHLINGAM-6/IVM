@@ -35,6 +35,7 @@ export class StockMovement {
   @JoinColumn({ name: 'product_id' })
   product: Product;
 
+  @Index('idx_stock_movements_type')
   @Column({ type: 'varchar', length: 20 })
   type: StockMovementType;
 
@@ -53,6 +54,7 @@ export class StockMovement {
   @Column({ name: 'reference_code', type: 'varchar', length: 64, nullable: true })
   referenceCode: string | null;
 
+  @Index('idx_stock_movements_created_at')
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

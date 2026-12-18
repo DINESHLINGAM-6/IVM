@@ -23,6 +23,20 @@ import { SeedService } from './seed.service';
           config.get<string>('DB_SYNCHRONIZE', 'true').toLowerCase() === 'true',
         logging:
           config.get<string>('DB_LOGGING', 'false').toLowerCase() === 'true',
+        extra: {
+          max: Number(config.get<string>('DB_POOL_MAX', '20')),
+          min: Number(config.get<string>('DB_POOL_MIN', '2')),
+          idleTimeoutMillis: Number(
+            config.get<string>('DB_POOL_IDLE_TIMEOUT_MS', '30000'),
+          ),
+          connectionTimeoutMillis: Number(
+            config.get<string>('DB_POOL_CONNECTION_TIMEOUT_MS', '5000'),
+          ),
+          statement_timeout: Number(
+            config.get<string>('DB_STATEMENT_TIMEOUT_MS', '10000'),
+          ),
+          application_name: 'ivm-backend',
+        },
       }),
     }),
   ],

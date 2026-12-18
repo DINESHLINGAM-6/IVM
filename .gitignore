@@ -10,13 +10,18 @@ dist/
 coverage/
 **/coverage/
 
-# Environment files
+# Environment & Credentials
 .env
 **/.env
 !.env.example
 !**/.env.example
+**/*firebase-adminsdk*.json
+**/firebase-service-account.json
 
 # Logs & OS
 *.log
 .DS_Store
 Thumbs.db
+
+# Firebase service account credentials
+backend/*firebase-adminsdk*.json

@@ -2,10 +2,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Product } from '../products/product.entity';
+import { CacheTraceContext } from '../redis/cache-trace.context';
+import { RedisService } from '../redis/redis.service';
 import { Category } from './category.entity';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
@@ -29,9 +32,32 @@ export class CategoriesService {
     private readonly categoryRepo: Repository<Category>,
     @InjectRepository(Product)
     private readonly productRepo: Repository<Product>,
+    @Optional() private readonly redisService?: RedisService,
   ) {}
 
   async findAll(): Promise<CategoryWithStats[]> {
+    const cacheKey = 'categories:list';
+    if (this.redisService) {
+      const cached = await this.redisService.getJson<CategoryWithStats[]>(cacheKey);
+      if (cached.hit && cached.value) {
+        CacheTraceContext.record({
+          status: 'HIT',
+          source: 'redis',
+          key: cacheKey,
+          ttlRemainingSeconds: cached.ttlRemainingSeconds,
+        });
+        return cached.value;
+      }
+      if (cached.bypassReason) {
+        CacheTraceContext.record({
+          status: 'BYPASS',
+          source: 'postgresql',
+          key: cacheKey,
+          bypassReason: cached.bypassReason,
+        });
+      }
+    }
+
     const rows = await this.categoryRepo
       .createQueryBuilder('c')
       .leftJoin('c.products', 'p')
@@ -58,7 +84,7 @@ export class CategoriesService {
         totalValue: string;
       }>();
 
-    return rows.map((row) => ({
+    const mapped = rows.map((row) => ({
       id: row.id,
       name: row.name,
       description: row.description,
@@ -69,6 +95,21 @@ export class CategoriesService {
       totalUnits: Number(row.totalUnits),
       totalValue: Math.round(Number(row.totalValue) * 100) / 100,
     }));
+
+    if (this.redisService) {
+      const ttl = this.redisService.listTtlSeconds;
+      const stored = await this.redisService.setJson(cacheKey, mapped, ttl);
+      if (!CacheTraceContext.current()?.bypassReason) {
+        CacheTraceContext.record({
+          status: 'MISS',
+          source: 'postgresql',
+          key: cacheKey,
+          ttlRemainingSeconds: stored ? ttl : null,
+        });
+      }
+    }
+
+    return mapped;
   }
 
   async findOne(id: string): Promise<CategoryWithStats> {
@@ -87,6 +128,7 @@ export class CategoriesService {
       color: dto.color ?? '#6366f1',
     });
     const saved = await this.categoryRepo.save(category);
+    await this.redisService?.invalidateInventoryCaches({ includeAllProducts: true });
     return this.findOne(saved.id);
   }
 
@@ -107,6 +149,7 @@ export class CategoriesService {
     }
 
     await this.categoryRepo.save(category);
+    await this.redisService?.invalidateInventoryCaches({ includeAllProducts: true });
     return this.findOne(id);
   }
 
@@ -127,5 +170,6 @@ export class CategoriesService {
     }
 
     await this.categoryRepo.remove(category);
+    await this.redisService?.invalidateInventoryCaches({ includeAllProducts: true });
   }
 }

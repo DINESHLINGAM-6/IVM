@@ -11,6 +11,8 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../auth/roles.enum';
 import { StockMovement } from '../stock-movements/stock-movement.entity';
 import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
@@ -23,11 +25,13 @@ export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
 
   @Get()
+  @Roles(Role.Admin, Role.Manager, Role.Employee)
   findAll(@Query() query: QueryProductsDto): Promise<PaginatedProducts> {
     return this.productsService.findAll(query);
   }
 
   @Get(':id')
+  @Roles(Role.Admin, Role.Manager, Role.Employee)
   findOne(
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<Product & { recentMovements: StockMovement[] }> {
@@ -35,12 +39,14 @@ export class ProductsController {
   }
 
   @Post()
+  @Roles(Role.Admin, Role.Manager)
   @HttpCode(HttpStatus.CREATED)
   create(@Body() dto: CreateProductDto): Promise<Product> {
     return this.productsService.create(dto);
   }
 
   @Patch(':id')
+  @Roles(Role.Admin, Role.Manager)
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateProductDto,
@@ -49,6 +55,7 @@ export class ProductsController {
   }
 
   @Delete(':id')
+  @Roles(Role.Admin)
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
     await this.productsService.remove(id);

@@ -28,6 +28,10 @@ export const requestInspectorInterceptor: HttpInterceptorFn = (req, next) => {
         const serverRequestId =
           event.headers.get('X-Request-Id') ?? generatedReqId;
         const serverDurationMs = event.headers.get('X-Response-Time-Ms');
+        const cacheStatus = event.headers.get('X-Cache');
+        const dataSource = event.headers.get('X-Data-Source');
+        const cacheTtlRemaining = event.headers.get('X-Cache-Ttl-Remaining');
+        const cacheBypassReason = event.headers.get('X-Cache-Bypass-Reason');
 
         const body = event.body as {
           transactionTrace?: { steps?: string[]; isolationLevel?: string; lockMode?: string };
@@ -37,7 +41,9 @@ export const requestInspectorInterceptor: HttpInterceptorFn = (req, next) => {
           req.method,
           shortPath,
           event.status,
+          tracedReq.headers.has('Authorization'),
           body?.transactionTrace?.steps,
+          { cacheStatus, dataSource, cacheTtlRemaining, cacheBypassReason },
         );
 
         traceService.record({
@@ -50,6 +56,9 @@ export const requestInspectorInterceptor: HttpInterceptorFn = (req, next) => {
           ok: true,
           clientDurationMs,
           serverDurationMs,
+          cacheStatus,
+          dataSource,
+          cacheTtlRemaining,
           timestamp: new Date().toISOString(),
           requestBody: req.body ?? null,
           responseBody: event.body ?? null,
@@ -98,32 +107,50 @@ function buildSuccessPipelineSteps(
   method: string,
   path: string,
   status: number,
+  hasBearerToken: boolean,
   txSteps?: string[],
+  cacheMeta?: {
+    cacheStatus: string | null;
+    dataSource: string | null;
+    cacheTtlRemaining: string | null;
+    cacheBypassReason: string | null;
+  },
 ): string[] {
   const base = [
-    `1. Angular HttpClient dispatched ${method} ${path}`,
+    `1. Angular HttpClient dispatched ${method} ${path}${hasBearerToken ? ' (with Bearer JWT)' : ''}`,
     `2. Browser verified CORS origin (http://localhost:4200 -> :3000)`,
-    `3. NestJS RequestTraceInterceptor + ValidationPipe passed`,
+    hasBearerToken
+      ? `3. NestJS JwtAuthGuard (JWKS RS256) + RolesGuard + ValidationPipe passed`
+      : `3. NestJS RequestTraceInterceptor + ValidationPipe passed`,
   ];
 
   if (txSteps && txSteps.length > 0) {
     return [
       ...base,
       ...txSteps.map((step, idx) => `${idx + 4}. PostgreSQL: ${step}`),
-      `${txSteps.length + 4}. HTTP ${status} response parsed by Angular Signals`,
+      `${txSteps.length + 4}. Redis cache invalidated & Firebase Realtime Database synced`,
+      `${txSteps.length + 5}. HTTP ${status} response parsed by Angular Signals`,
     ];
   }
 
-  const sqlAction =
+  let dataStep =
     method === 'GET'
       ? '4. TypeORM executed parameterized SELECT against PostgreSQL'
       : method === 'POST'
-        ? '4. TypeORM executed INSERT (+ opening transaction if applicable) in PostgreSQL'
+        ? '4. TypeORM executed INSERT (+ opening transaction if applicable) in PostgreSQL & invalidated Redis / synced Firebase'
         : method === 'PATCH'
-          ? '4. TypeORM executed validated UPDATE against PostgreSQL'
-          : '4. TypeORM executed DELETE respecting FK rules in PostgreSQL';
+          ? '4. TypeORM executed locked UPDATE in PostgreSQL & invalidated Redis / synced Firebase'
+          : '4. TypeORM executed DELETE in PostgreSQL & invalidated Redis / synced Firebase';
 
-  return [...base, sqlAction, `5. HTTP ${status} response received by Angular`];
+  if (method === 'GET' && cacheMeta?.cacheStatus === 'HIT') {
+    dataStep = `4. Redis Cache-Aside HIT (served directly from RAM; TTL remaining: ${cacheMeta.cacheTtlRemaining ?? '?'}s, PostgreSQL bypassed)`;
+  } else if (method === 'GET' && cacheMeta?.cacheStatus === 'MISS') {
+    dataStep = `4. Redis Cache-Aside MISS -> queried PostgreSQL via TypeORM & populated Redis (TTL: ${cacheMeta.cacheTtlRemaining ?? '?'}s)`;
+  } else if (method === 'GET' && cacheMeta?.cacheStatus === 'BYPASS') {
+    dataStep = `4. Cache BYPASS (${cacheMeta.cacheBypassReason ?? 'fallback'}) -> queried PostgreSQL directly`;
+  }
+
+  return [...base, dataStep, `5. HTTP ${status} response received by Angular`];
 }
 
 function buildErrorPipelineSteps(
@@ -140,13 +167,17 @@ function buildErrorPipelineSteps(
   }
 
   const reasonStep =
-    status === 400
-      ? '3. NestJS ValidationPipe / ParseUUIDPipe rejected payload or param (400 Bad Request)'
-      : status === 409
-        ? '3. NestJS / PostgreSQL Constraint or ACID invariant blocked operation & rolled back (409 Conflict)'
-        : status === 404
-          ? '3. NestJS Service could not locate target record in PostgreSQL (404 Not Found)'
-          : `3. NestJS AllExceptionsFilter returned HTTP ${status}`;
+    status === 401
+      ? '3. NestJS JwtAuthGuard rejected request: missing, invalid, or expired JWT (401 Unauthorized)'
+      : status === 403
+        ? '3. NestJS RolesGuard blocked request: authenticated user lacks required role (403 Forbidden)'
+        : status === 400
+          ? '3. NestJS ValidationPipe / ParseUUIDPipe rejected payload or param (400 Bad Request)'
+          : status === 409
+            ? '3. NestJS / PostgreSQL Constraint or ACID invariant blocked operation & rolled back (409 Conflict)'
+            : status === 404
+              ? '3. NestJS Service could not locate target record in PostgreSQL (404 Not Found)'
+              : `3. NestJS AllExceptionsFilter returned HTTP ${status}`;
 
   return [
     `1. Angular HttpClient dispatched ${method} ${path}`,

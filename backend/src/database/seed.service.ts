@@ -25,13 +25,19 @@ export class SeedService implements OnApplicationBootstrap {
       return;
     }
 
-    const existingCount = await this.dataSource.getRepository(Category).count();
-    if (existingCount > 0) {
-      return;
-    }
+    try {
+      const existingCount = await this.dataSource.getRepository(Category).count();
+      if (existingCount > 0) {
+        return;
+      }
 
-    this.logger.log('Empty database detected. Seeding initial IVM starter data...');
-    await this.seedStarterData();
+      this.logger.log('Empty database detected. Seeding initial IVM starter data...');
+      await this.seedStarterData();
+    } catch (error) {
+      this.logger.warn(
+        `Skipping startup seed because PostgreSQL is unavailable: ${(error as Error).message}`,
+      );
+    }
   }
 
   async seedStarterData(): Promise<void> {

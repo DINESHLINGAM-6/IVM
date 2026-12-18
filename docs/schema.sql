@@ -53,5 +53,12 @@ CREATE TABLE IF NOT EXISTS stock_movements (
 -- Indexes for fast filtering, sorting, and foreign-key lookups
 CREATE INDEX IF NOT EXISTS idx_products_category_id ON products (category_id);
 CREATE INDEX IF NOT EXISTS idx_products_name ON products (name);
+CREATE INDEX IF NOT EXISTS idx_products_quantity ON products (quantity);
+CREATE INDEX IF NOT EXISTS idx_products_updated_at ON products (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_products_category_quantity ON products (category_id, quantity);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_product_created
     ON stock_movements (product_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_created_at
+    ON stock_movements (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_type
+    ON stock_movements (type);

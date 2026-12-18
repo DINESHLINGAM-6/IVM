@@ -2,6 +2,7 @@ import { CurrencyPipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { Category } from '../../core/models/inventory.models';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -32,11 +33,26 @@ import { FocusTrapDialogDirective } from '../../shared/directives/focus-trap-dia
         <button
           type="button"
           (click)="openCreate()"
-          class="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700"
+          [disabled]="!auth.canManageInventory()"
+          [title]="auth.canManageInventory() ? 'Create a new category' : 'Requires Manager or Admin role'"
+          class="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-45"
         >
           + New Category
         </button>
       </div>
+
+      @if (auth.authenticated() && !auth.canDeleteInventory()) {
+        <div
+          class="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900"
+        >
+          <strong>RBAC Policy Active:</strong>
+          @if (auth.canManageInventory()) {
+            Signed in as <strong>Manager</strong> — create &amp; edit permitted; category deletion requires <strong>Admin</strong>.
+          } @else {
+            Signed in as <strong>Employee</strong> — read-only category access.
+          }
+        </div>
+      }
 
       @if (fkConflictBanner()) {
         <div
@@ -108,16 +124,18 @@ import { FocusTrapDialogDirective } from '../../shared/directives/focus-trap-dia
                   <button
                     type="button"
                     (click)="openEdit(cat)"
+                    [disabled]="!auth.canManageInventory()"
                     [attr.aria-label]="'Edit category ' + cat.name"
-                    class="min-h-10 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    class="min-h-10 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Edit
                   </button>
                   <button
                     type="button"
                     (click)="confirmDelete(cat)"
+                    [disabled]="!auth.canDeleteInventory()"
                     [attr.aria-label]="'Delete category ' + cat.name"
-                    class="min-h-10 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                    class="min-h-10 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Delete
                   </button>
@@ -269,6 +287,7 @@ import { FocusTrapDialogDirective } from '../../shared/directives/focus-trap-dia
   `,
 })
 export class CategoriesPageComponent implements OnInit {
+  readonly auth = inject(AuthService);
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);

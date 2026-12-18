@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Category } from '../categories/category.entity';
 import { Product } from '../products/product.entity';
+import { CacheTraceContext } from '../redis/cache-trace.context';
+import { RedisService } from '../redis/redis.service';
 import { StockMovement } from '../stock-movements/stock-movement.entity';
 
 export interface DashboardSummary {
@@ -35,9 +37,32 @@ export class DashboardService {
     private readonly categoryRepo: Repository<Category>,
     @InjectRepository(StockMovement)
     private readonly movementRepo: Repository<StockMovement>,
+    @Optional() private readonly redisService?: RedisService,
   ) {}
 
-  async getSummary(): Promise<DashboardSummary> {
+  async getSummary(options?: { bypassCache?: boolean }): Promise<DashboardSummary> {
+    const cacheKey = 'dashboard:summary';
+    if (!options?.bypassCache && this.redisService) {
+      const cached = await this.redisService.getJson<DashboardSummary>(cacheKey);
+      if (cached.hit && cached.value) {
+        CacheTraceContext.record({
+          status: 'HIT',
+          source: 'redis',
+          key: cacheKey,
+          ttlRemainingSeconds: cached.ttlRemainingSeconds,
+        });
+        return cached.value;
+      }
+      if (cached.bypassReason) {
+        CacheTraceContext.record({
+          status: 'BYPASS',
+          source: 'postgresql',
+          key: cacheKey,
+          bypassReason: cached.bypassReason,
+        });
+      }
+    }
+
     const [totalsRaw, totalCategories, categoryRows, lowStockProducts, recentMovements] =
       await Promise.all([
         this.productRepo
@@ -95,7 +120,7 @@ export class DashboardService {
         }),
       ]);
 
-    return {
+    const summary: DashboardSummary = {
       metrics: {
         totalProducts: Number(totalsRaw?.totalProducts ?? 0),
         totalCategories,
@@ -116,5 +141,20 @@ export class DashboardService {
       lowStockProducts,
       recentMovements,
     };
+
+    if (!options?.bypassCache && this.redisService) {
+      const ttl = this.redisService.listTtlSeconds;
+      const stored = await this.redisService.setJson(cacheKey, summary, ttl);
+      if (!CacheTraceContext.current()?.bypassReason) {
+        CacheTraceContext.record({
+          status: 'MISS',
+          source: 'postgresql',
+          key: cacheKey,
+          ttlRemainingSeconds: stored ? ttl : null,
+        });
+      }
+    }
+
+    return summary;
   }
 }

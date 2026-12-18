@@ -137,11 +137,85 @@ export interface DashboardSummary {
   recentMovements: StockMovement[];
 }
 
+export interface RedisHealthSnapshot {
+  enabled: boolean;
+  status: 'connected' | 'disconnected' | 'disabled';
+  host: string;
+  port: number;
+  latencyMs: number | null;
+  lastError: string | null;
+  defaultProductTtlSeconds: number;
+  defaultListTtlSeconds: number;
+  metrics: {
+    hits: number;
+    misses: number;
+    hitRatePercent: number;
+    invalidations: number;
+    errors: number;
+  };
+}
+
+export interface FirebaseHealthSnapshot {
+  enabled: boolean;
+  status: 'connected' | 'unconfigured' | 'degraded' | 'disabled';
+  databaseUrl: string | null;
+  emulatorHost: string | null;
+  lastError: string | null;
+  lastSyncAt: string | null;
+  metrics: {
+    syncSuccessCount: number;
+    syncFailureCount: number;
+  };
+}
+
 export interface HealthStatus {
   status: string;
   database: string;
   driver: string;
+  postgresql?: {
+    status: string;
+    latencyMs: number;
+    error: string | null;
+    pool?: {
+      max: number | null;
+      min: number | null;
+      totalCount: number;
+      idleCount: number;
+      waitingCount: number;
+    };
+  };
+  redis?: RedisHealthSnapshot;
+  firebase?: FirebaseHealthSnapshot;
   uptimeSeconds: number;
+  timestamp: string;
+}
+
+export interface CacheBenchmarkResult {
+  target: string;
+  key: string;
+  redisAvailable: boolean;
+  redisStatus: 'connected' | 'disconnected' | 'disabled';
+  ttlSeconds: number;
+  postgresqlDirectMs: number;
+  redisColdMissMs: number | null;
+  redisWarmHitMs: number | null;
+  speedupFactor: number | null;
+  itemCount: number;
+  timestamp: string;
+}
+
+export interface InventoryRealtimeEvent {
+  eventId: string;
+  type: 'PRODUCT_CREATED' | 'PRODUCT_UPDATED' | 'PRODUCT_DELETED' | 'STOCK_ADJUSTED';
+  productId: string;
+  sku?: string;
+  productName?: string;
+  previousQuantity?: number;
+  newQuantity?: number;
+  quantityChange?: number;
+  reason?: string;
+  source: 'firebase_rtdb' | 'backend_sse';
+  firebaseSynced: boolean;
   timestamp: string;
 }
 
@@ -171,6 +245,9 @@ export interface HttpTraceEntry {
   ok: boolean;
   clientDurationMs: number;
   serverDurationMs?: string | null;
+  cacheStatus?: string | null;
+  dataSource?: string | null;
+  cacheTtlRemaining?: string | null;
   timestamp: string;
   requestBody: unknown;
   responseBody: unknown;

@@ -1,7 +1,9 @@
 import { CurrencyPipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, debounceTime, distinctUntilChanged, firstValueFrom } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import {
   Category,
   Product,
@@ -9,6 +11,7 @@ import {
   StockStatusFilter,
 } from '../../core/models/inventory.models';
 import { ApiService } from '../../core/services/api.service';
+import { RealtimeSyncService } from '../../core/services/realtime-sync.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
@@ -36,14 +39,45 @@ import { StockAdjustmentModalComponent } from './stock-adjustment-modal.componen
             Create, filter, update metadata, and run ACID stock adjustments on PostgreSQL inventory rows.
           </p>
         </div>
-        <button
-          type="button"
-          (click)="openCreate()"
-          class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-        >
-          <span>+ Add Product</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium"
+            [class]="
+              realtime.connected()
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-slate-200 bg-slate-100 text-slate-600'
+            "
+          >
+            <span
+              class="h-2 w-2 rounded-full"
+              [class]="realtime.connected() ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"
+            ></span>
+            {{ realtime.transport() === 'firebase_rtdb' ? 'Firebase RTDB Live' : realtime.connected() ? 'Live Sync Active' : 'Live Sync Offline' }}
+          </span>
+          <button
+            type="button"
+            (click)="openCreate()"
+            [disabled]="!auth.canManageInventory()"
+            [title]="auth.canManageInventory() ? 'Create a new product' : 'Requires Manager or Admin role'"
+            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <span>+ Add Product</span>
+          </button>
+        </div>
       </div>
+
+      @if (auth.authenticated() && !auth.canDeleteInventory()) {
+        <div
+          class="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900"
+        >
+          <strong>RBAC Policy Active:</strong>
+          @if (auth.canManageInventory()) {
+            Signed in with <strong>Manager</strong> permissions — you can create, edit, and adjust stock; <strong>Delete</strong> is restricted to <strong>Admin</strong>.
+          } @else {
+            Signed in with <strong>Employee</strong> read-only permissions — write and delete operations are restricted to Manager/Admin.
+          }
+        </div>
+      }
 
       <!-- Filter & View Controls -->
       <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -229,24 +263,27 @@ import { StockAdjustmentModalComponent } from './stock-adjustment-modal.componen
                         <button
                           type="button"
                           (click)="openStockModal(product, 'IN')"
+                          [disabled]="!auth.canManageInventory()"
                           [attr.aria-label]="'Adjust stock for ' + product.name"
-                          class="min-h-10 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                          class="min-h-10 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           ± Stock
                         </button>
                         <button
                           type="button"
                           (click)="openEdit(product)"
+                          [disabled]="!auth.canManageInventory()"
                           [attr.aria-label]="'Edit ' + product.name"
-                          class="min-h-10 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          class="min-h-10 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           Edit
                         </button>
                         <button
                           type="button"
                           (click)="confirmDelete(product)"
+                          [disabled]="!auth.canDeleteInventory()"
                           [attr.aria-label]="'Delete ' + product.name"
-                          class="min-h-10 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                          class="min-h-10 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           Delete
                         </button>
@@ -307,24 +344,27 @@ import { StockAdjustmentModalComponent } from './stock-adjustment-modal.componen
                   <button
                     type="button"
                     (click)="openStockModal(product, 'IN')"
+                    [disabled]="!auth.canManageInventory()"
                     [attr.aria-label]="'Adjust stock for ' + product.name"
-                    class="min-h-10 flex-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                    class="min-h-10 flex-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Adjust Stock
                   </button>
                   <button
                     type="button"
                     (click)="openEdit(product)"
+                    [disabled]="!auth.canManageInventory()"
                     [attr.aria-label]="'Edit ' + product.name"
-                    class="min-h-10 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    class="min-h-10 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Edit
                   </button>
                   <button
                     type="button"
                     (click)="confirmDelete(product)"
+                    [disabled]="!auth.canDeleteInventory()"
                     [attr.aria-label]="'Delete ' + product.name"
-                    class="min-h-10 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                    class="min-h-10 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Delete
                   </button>
@@ -392,8 +432,11 @@ import { StockAdjustmentModalComponent } from './stock-adjustment-modal.componen
   `,
 })
 export class ProductsPageComponent implements OnInit {
+  readonly auth = inject(AuthService);
+  readonly realtime = inject(RealtimeSyncService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly search$ = new Subject<string>();
 
   readonly stockChips: Array<{ value: StockStatusFilter; label: string }> = [
@@ -425,10 +468,16 @@ export class ProductsPageComponent implements OnInit {
 
   constructor() {
     this.search$
-      .pipe(debounceTime(300), distinctUntilChanged())
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe((term) => {
         this.searchQuery.set(term);
         this.page.set(1);
+        void this.loadProducts();
+      });
+
+    this.realtime.events$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
         void this.loadProducts();
       });
   }

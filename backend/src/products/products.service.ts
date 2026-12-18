@@ -1,7 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'crypto';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Category } from '../categories/category.entity';
+import { FirebaseService } from '../firebase/firebase.service';
+import { CacheTraceContext } from '../redis/cache-trace.context';
+import { RedisService } from '../redis/redis.service';
 import {
   StockMovement,
   StockMovementType,
@@ -31,9 +35,66 @@ export class ProductsService {
     @InjectRepository(StockMovement)
     private readonly movementRepo: Repository<StockMovement>,
     private readonly dataSource: DataSource,
+    @Optional() private readonly redisService?: RedisService,
+    @Optional() private readonly firebaseService?: FirebaseService,
   ) {}
 
-  async findAll(query: QueryProductsDto): Promise<PaginatedProducts> {
+  private buildListCacheKey(query: QueryProductsDto): string {
+    const normalized = JSON.stringify({
+      search: query.search?.trim() ?? '',
+      categoryId: query.categoryId ?? '',
+      stockStatus: query.stockStatus ?? 'all',
+      sortBy: query.sortBy ?? 'updatedAt',
+      sortOrder: query.sortOrder ?? 'DESC',
+      page: query.page ?? 1,
+      limit: query.limit ?? 20,
+    });
+    const hash = createHash('sha1').update(normalized).digest('hex').slice(0, 16);
+    return `products:list:${hash}`;
+  }
+
+  async findAll(
+    query: QueryProductsDto,
+    options?: { bypassCache?: boolean },
+  ): Promise<PaginatedProducts> {
+    const cacheKey = this.buildListCacheKey(query);
+
+    if (!options?.bypassCache && this.redisService) {
+      const cached = await this.redisService.getJson<PaginatedProducts>(cacheKey);
+      if (cached.hit && cached.value) {
+        CacheTraceContext.record({
+          status: 'HIT',
+          source: 'redis',
+          key: cacheKey,
+          ttlRemainingSeconds: cached.ttlRemainingSeconds,
+        });
+        return cached.value;
+      }
+
+      if (cached.bypassReason) {
+        CacheTraceContext.record({
+          status: 'BYPASS',
+          source: 'postgresql',
+          key: cacheKey,
+          bypassReason: cached.bypassReason,
+        });
+      }
+    } else if (options?.bypassCache) {
+      CacheTraceContext.record({
+        status: 'BYPASS',
+        source: 'postgresql',
+        key: cacheKey,
+        bypassReason: 'explicit_bypass',
+      });
+    } else if (options?.bypassCache) {
+      CacheTraceContext.record({
+        status: 'BYPASS',
+        source: 'postgresql',
+        key: cacheKey,
+        bypassReason: 'explicit_bypass',
+      });
+    }
+
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const sortOrder = query.sortOrder ?? 'DESC';
@@ -79,7 +140,7 @@ export class ProductsService {
 
     const [items, total] = await qb.getManyAndCount();
 
-    return {
+    const result: PaginatedProducts = {
       items,
       meta: {
         total,
@@ -88,9 +149,60 @@ export class ProductsService {
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
     };
+
+    if (!options?.bypassCache && this.redisService) {
+      const ttl = this.redisService.listTtlSeconds;
+      const stored = await this.redisService.setJson(cacheKey, result, ttl);
+      if (!CacheTraceContext.current()?.bypassReason) {
+        CacheTraceContext.record({
+          status: 'MISS',
+          source: 'postgresql',
+          key: cacheKey,
+          ttlRemainingSeconds: stored ? ttl : null,
+        });
+      }
+    }
+
+    return result;
   }
 
-  async findOne(id: string): Promise<Product & { recentMovements: StockMovement[] }> {
+  async findOne(
+    id: string,
+    options?: { bypassCache?: boolean },
+  ): Promise<Product & { recentMovements: StockMovement[] }> {
+    const cacheKey = `products:item:${id}`;
+
+    if (!options?.bypassCache && this.redisService) {
+      const cached =
+        await this.redisService.getJson<Product & { recentMovements: StockMovement[] }>(
+          cacheKey,
+        );
+      if (cached.hit && cached.value) {
+        CacheTraceContext.record({
+          status: 'HIT',
+          source: 'redis',
+          key: cacheKey,
+          ttlRemainingSeconds: cached.ttlRemainingSeconds,
+        });
+        return cached.value;
+      }
+      if (cached.bypassReason) {
+        CacheTraceContext.record({
+          status: 'BYPASS',
+          source: 'postgresql',
+          key: cacheKey,
+          bypassReason: cached.bypassReason,
+        });
+      }
+    } else if (options?.bypassCache) {
+      CacheTraceContext.record({
+        status: 'BYPASS',
+        source: 'postgresql',
+        key: cacheKey,
+        bypassReason: 'explicit_bypass',
+      });
+    }
+
     const product = await this.productRepo.findOne({
       where: { id },
       relations: ['category'],
@@ -105,7 +217,22 @@ export class ProductsService {
       take: 10,
     });
 
-    return Object.assign(product, { recentMovements });
+    const hydrated = Object.assign(product, { recentMovements });
+
+    if (!options?.bypassCache && this.redisService) {
+      const ttl = this.redisService.productTtlSeconds;
+      const stored = await this.redisService.setJson(cacheKey, hydrated, ttl);
+      if (!CacheTraceContext.current()?.bypassReason) {
+        CacheTraceContext.record({
+          status: 'MISS',
+          source: 'postgresql',
+          key: cacheKey,
+          ttlRemainingSeconds: stored ? ttl : null,
+        });
+      }
+    }
+
+    return hydrated;
   }
 
   async create(dto: CreateProductDto): Promise<Product> {
@@ -156,7 +283,12 @@ export class ProductsService {
         where: { id: savedProduct.id },
         relations: ['category'],
       });
-      return reloaded ?? savedProduct;
+      const result = reloaded ?? savedProduct;
+      await this.redisService?.invalidateInventoryCaches({
+        productId: savedProduct.id,
+      });
+      await this.firebaseService?.syncProductUpsert('PRODUCT_CREATED', result);
+      return result;
     } catch (error) {
       if (queryRunner.isTransactionActive) {
         await queryRunner.rollbackTransaction();
@@ -168,53 +300,78 @@ export class ProductsService {
   }
 
   async update(id: string, dto: UpdateProductDto): Promise<Product> {
-    const product = await this.productRepo.findOne({ where: { id } });
-    if (!product) {
-      throw new NotFoundException(`Product with id "${id}" not found.`);
-    }
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction('READ COMMITTED');
 
-    if (dto.categoryId !== undefined && dto.categoryId !== product.categoryId) {
-      const category = await this.categoryRepo.findOne({
-        where: { id: dto.categoryId },
-      });
-      if (!category) {
-        throw new NotFoundException(
-          `Category with id "${dto.categoryId}" does not exist.`,
-        );
+    try {
+      // Lock the product row during metadata edits so concurrent stock adjustments
+      // cannot be overwritten by a stale entity save.
+      const product = await queryRunner.manager
+        .createQueryBuilder(Product, 'p')
+        .setLock('pessimistic_write')
+        .where('p.id = :id', { id })
+        .getOne();
+
+      if (!product) {
+        throw new NotFoundException(`Product with id "${id}" not found.`);
       }
-      product.categoryId = dto.categoryId;
-    }
 
-    if (dto.sku !== undefined) {
-      product.sku = dto.sku;
-    }
-    if (dto.name !== undefined) {
-      product.name = dto.name;
-    }
-    if (dto.description !== undefined) {
-      product.description = dto.description;
-    }
-    if (dto.price !== undefined) {
-      product.price = dto.price;
-    }
-    if (dto.lowStockThreshold !== undefined) {
-      product.lowStockThreshold = dto.lowStockThreshold;
-    }
+      if (dto.categoryId !== undefined && dto.categoryId !== product.categoryId) {
+        const category = await queryRunner.manager.findOne(Category, {
+          where: { id: dto.categoryId },
+        });
+        if (!category) {
+          throw new NotFoundException(
+            `Category with id "${dto.categoryId}" does not exist.`,
+          );
+        }
+        product.categoryId = dto.categoryId;
+      }
 
-    await this.productRepo.save(product);
+      if (dto.sku !== undefined) {
+        product.sku = dto.sku;
+      }
+      if (dto.name !== undefined) {
+        product.name = dto.name;
+      }
+      if (dto.description !== undefined) {
+        product.description = dto.description;
+      }
+      if (dto.price !== undefined) {
+        product.price = dto.price;
+      }
+      if (dto.lowStockThreshold !== undefined) {
+        product.lowStockThreshold = dto.lowStockThreshold;
+      }
 
-    const updated = await this.productRepo.findOne({
-      where: { id },
-      relations: ['category'],
-    });
-    return updated ?? product;
+      await queryRunner.manager.save(Product, product);
+      await queryRunner.commitTransaction();
+
+      const updated = await this.productRepo.findOne({
+        where: { id },
+        relations: ['category'],
+      });
+      const result = updated ?? product;
+      await this.redisService?.invalidateInventoryCaches({ productId: id });
+      await this.firebaseService?.syncProductUpsert('PRODUCT_UPDATED', result);
+      return result;
+    } catch (error) {
+      if (queryRunner.isTransactionActive) {
+        await queryRunner.rollbackTransaction();
+      }
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
   }
 
   async remove(id: string): Promise<void> {
-    const product = await this.productRepo.findOne({ where: { id } });
-    if (!product) {
+    const result = await this.productRepo.delete({ id });
+    if (!result.affected) {
       throw new NotFoundException(`Product with id "${id}" not found.`);
     }
-    await this.productRepo.remove(product);
+    await this.redisService?.invalidateInventoryCaches({ productId: id });
+    await this.firebaseService?.syncProductDelete(id);
   }
 }

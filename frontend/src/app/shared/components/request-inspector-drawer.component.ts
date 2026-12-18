@@ -178,6 +178,25 @@ import { FocusTrapDialogDirective } from '../directives/focus-trap-dialog.direct
                       @if (selected.serverDurationMs) {
                         <span>NestJS Server Time: <strong class="text-white">{{ selected.serverDurationMs }} ms</strong></span>
                       }
+                      @if (selected.cacheStatus) {
+                        <span>
+                          Cache:
+                          <strong
+                            [class]="
+                              selected.cacheStatus === 'HIT'
+                                ? 'text-emerald-300'
+                                : selected.cacheStatus === 'MISS'
+                                  ? 'text-amber-300'
+                                  : 'text-sky-300'
+                            "
+                          >
+                            {{ selected.cacheStatus }}
+                          </strong>
+                          @if (selected.cacheTtlRemaining) {
+                            <span class="text-slate-400"> (TTL {{ selected.cacheTtlRemaining }}s)</span>
+                          }
+                        </span>
+                      }
                     </div>
                   </div>
 

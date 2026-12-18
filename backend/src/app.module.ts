@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AuthModule } from './auth/auth.module';
 import { CategoriesModule } from './categories/categories.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
+import { FirebaseModule } from './firebase/firebase.module';
 import { HealthController } from './health/health.controller';
 import { ProductsModule } from './products/products.module';
+import { RedisModule } from './redis/redis.module';
 import { StockMovementsModule } from './stock-movements/stock-movements.module';
 
 @Module({
@@ -13,7 +16,10 @@ import { StockMovementsModule } from './stock-movements/stock-movements.module';
       isGlobal: true,
       envFilePath: '.env',
     }),
+    AuthModule,
     DatabaseModule,
+    RedisModule,
+    FirebaseModule,
     CategoriesModule,
     ProductsModule,
     StockMovementsModule,

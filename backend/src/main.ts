@@ -25,7 +25,15 @@ async function bootstrap() {
     origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
-    exposedHeaders: ['X-Request-Id', 'X-Response-Time-Ms'],
+    exposedHeaders: [
+      'X-Request-Id',
+      'X-Response-Time-Ms',
+      'X-Cache',
+      'X-Data-Source',
+      'X-Cache-Key',
+      'X-Cache-Ttl-Remaining',
+      'X-Cache-Bypass-Reason',
+    ],
   });
 
   app.useGlobalPipes(

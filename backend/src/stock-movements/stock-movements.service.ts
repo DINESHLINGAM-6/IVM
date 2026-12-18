@@ -3,10 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Product } from '../products/product.entity';
+import { FirebaseService } from '../firebase/firebase.service';
+import { RedisService } from '../redis/redis.service';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { QueryMovementsDto } from './dto/query-movements.dto';
 import { StockMovement, StockMovementType } from './stock-movement.entity';
@@ -39,6 +42,8 @@ export class StockMovementsService {
     @InjectRepository(Product)
     private readonly productRepo: Repository<Product>,
     private readonly dataSource: DataSource,
+    @Optional() private readonly redisService?: RedisService,
+    @Optional() private readonly firebaseService?: FirebaseService,
   ) {}
 
   async findAll(query: QueryMovementsDto): Promise<PaginatedMovements> {
@@ -184,11 +189,24 @@ export class StockMovementsService {
       await queryRunner.commitTransaction();
       steps.push('COMMIT (Durable in PostgreSQL WAL)');
 
+      // Invalidate stale Redis product/list/dashboard caches only after PostgreSQL commit
+      await this.redisService?.invalidateInventoryCaches({ productId });
+
       const hydratedProduct =
         (await this.productRepo.findOne({
           where: { id: productId },
           relations: ['category'],
         })) ?? product;
+
+      await this.firebaseService?.syncProductUpsert(
+        'STOCK_ADJUSTED',
+        hydratedProduct,
+        {
+          previousQuantity,
+          quantityChange,
+          reason: dto.reason,
+        },
+      );
 
       return {
         product: hydratedProduct,

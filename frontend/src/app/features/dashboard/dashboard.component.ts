@@ -1,9 +1,11 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { DashboardSummary, Product } from '../../core/models/inventory.models';
 import { ApiService } from '../../core/services/api.service';
+import { RealtimeSyncService } from '../../core/services/realtime-sync.service';
 import { ToastService } from '../../core/services/toast.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
 import { StockAdjustmentModalComponent } from '../products/stock-adjustment-modal.component';
@@ -30,7 +32,21 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
             Live aggregate metrics queried from PostgreSQL across categories, products, and ACID stock movements.
           </p>
         </div>
-        <div class="flex items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium"
+            [class]="
+              realtime.connected()
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-slate-200 bg-slate-100 text-slate-600'
+            "
+          >
+            <span
+              class="h-2 w-2 rounded-full"
+              [class]="realtime.connected() ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"
+            ></span>
+            {{ realtime.transport() === 'firebase_rtdb' ? 'Firebase RTDB Live' : realtime.connected() ? 'Live Sync Active' : 'Live Sync Offline' }}
+          </span>
           <button
             type="button"
             (click)="loadSummary()"
@@ -325,6 +341,8 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
 export class DashboardComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly realtime = inject(RealtimeSyncService);
 
   readonly loading = signal(true);
   readonly summary = signal<DashboardSummary | null>(null);
@@ -336,6 +354,11 @@ export class DashboardComponent implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
+    this.realtime.events$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        void this.loadSummary();
+      });
     await this.loadSummary();
   }
 

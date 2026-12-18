@@ -8,14 +8,15 @@ import {
 import { randomUUID } from 'crypto';
 import { Request, Response } from 'express';
 import { Observable, tap } from 'rxjs';
+import { CacheTraceContext } from '../../redis/cache-trace.context';
 
 export interface TracedRequest extends Request {
   requestId?: string;
 }
 
 /**
- * Assigns a correlation ID (X-Request-Id) and measures server processing time
- * (X-Response-Time-Ms) for every HTTP request in the lifecycle.
+ * Assigns a correlation ID (X-Request-Id), measures server processing time
+ * (X-Response-Time-Ms), and attaches Redis cache-aside headers (X-Cache, X-Data-Source).
  */
 @Injectable()
 export class RequestTraceInterceptor implements NestInterceptor {
@@ -37,24 +38,46 @@ export class RequestTraceInterceptor implements NestInterceptor {
 
     const startedAt = performance.now();
 
-    return next.handle().pipe(
-      tap({
-        next: () => {
-          const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
-          if (!response.headersSent) {
-            response.setHeader('X-Response-Time-Ms', durationMs.toString());
-          }
-          this.logger.log(
-            `[${requestId}] ${request.method} ${request.originalUrl} -> ${response.statusCode} (${durationMs}ms)`,
-          );
-        },
-        error: () => {
-          const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
-          if (!response.headersSent) {
-            response.setHeader('X-Response-Time-Ms', durationMs.toString());
-          }
-        },
-      }),
+    return CacheTraceContext.run(() =>
+      next.handle().pipe(
+        tap({
+          next: () => {
+            const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+            if (!response.headersSent) {
+              response.setHeader('X-Response-Time-Ms', durationMs.toString());
+              const cache = CacheTraceContext.current();
+              if (cache && cache.status !== 'NONE') {
+                response.setHeader('X-Cache', cache.status);
+                response.setHeader('X-Data-Source', cache.source);
+                if (cache.key) {
+                  response.setHeader('X-Cache-Key', cache.key);
+                }
+                if (
+                  cache.ttlRemainingSeconds !== undefined &&
+                  cache.ttlRemainingSeconds !== null
+                ) {
+                  response.setHeader(
+                    'X-Cache-Ttl-Remaining',
+                    String(cache.ttlRemainingSeconds),
+                  );
+                }
+                if (cache.bypassReason) {
+                  response.setHeader('X-Cache-Bypass-Reason', cache.bypassReason);
+                }
+              }
+            }
+            this.logger.log(
+              `[${requestId}] ${request.method} ${request.originalUrl} -> ${response.statusCode} (${durationMs}ms)`,
+            );
+          },
+          error: () => {
+            const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+            if (!response.headersSent) {
+              response.setHeader('X-Response-Time-Ms', durationMs.toString());
+            }
+          },
+        }),
+      ),
     );
   }
 }

@@ -15,6 +15,7 @@ import { NumericTransformer } from '../common/transformers/numeric.transformer';
 import { StockMovement } from '../stock-movements/stock-movement.entity';
 
 @Entity({ name: 'products' })
+@Index('idx_products_category_quantity', ['categoryId', 'quantity'])
 @Check('"price" >= 0')
 @Check('"quantity" >= 0')
 @Check('"low_stock_threshold" >= 0')
@@ -40,6 +41,7 @@ export class Product {
   })
   price: number;
 
+  @Index('idx_products_quantity')
   @Column({ type: 'integer', default: 0 })
   quantity: number;
 
@@ -63,6 +65,7 @@ export class Product {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
+  @Index('idx_products_updated_at')
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt: Date;
 }
