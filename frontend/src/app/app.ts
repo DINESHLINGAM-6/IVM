@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './core/auth/auth.service';
@@ -7,6 +7,14 @@ import { RealtimeSyncService } from './core/services/realtime-sync.service';
 import { RequestTraceService } from './core/services/request-trace.service';
 import { RequestInspectorDrawerComponent } from './shared/components/request-inspector-drawer.component';
 import { ToastContainerComponent } from './shared/components/toast-container.component';
+
+interface NavItem {
+  path: string;
+  label: string;
+  requiresManager?: boolean;
+  requiresAdmin?: boolean;
+  requiresAuth?: boolean;
+}
 
 @Component({
   selector: 'app-root',
@@ -29,20 +37,26 @@ export class App implements OnInit {
 
   readonly mobileNavOpen = signal(false);
   readonly dbHealthy = signal<boolean | null>(null);
-  readonly dbStatusLabel = signal('Checking API...');
-  readonly redisStatusLabel = signal('Redis: checking...');
-  readonly firebaseStatusLabel = signal('Firebase: checking...');
+  readonly dbStatusLabel = signal('Checking services...');
+  readonly serviceSummaryLabel = signal('Database · Cache · Live Sync');
 
-  readonly navItems = [
-    { path: '/dashboard', label: 'Dashboard', badge: 'KPI' },
-    { path: '/products', label: 'Products', badge: 'CRUD' },
-    { path: '/categories', label: 'Categories', badge: 'FK' },
-    { path: '/movements', label: 'Stock Ledger', badge: 'ACID' },
-    { path: '/profile', label: 'Profile & JWT', badge: 'OIDC' },
-    { path: '/manager', label: 'Manager Hub', badge: 'MGR' },
-    { path: '/admin', label: 'Admin Console', badge: 'ADMIN' },
-    { path: '/architecture', label: 'Architecture & Data Lab', badge: 'DAY 3' },
+  private readonly allNavItems: NavItem[] = [
+    { path: '/dashboard', label: 'Dashboard' },
+    { path: '/products', label: 'Products' },
+    { path: '/orders', label: 'Orders' },
+    { path: '/categories', label: 'Categories' },
+    { path: '/movements', label: 'Stock Ledger' },
+    { path: '/profile', label: 'My Profile', requiresAuth: true },
   ];
+
+  readonly navItems = computed(() =>
+    this.allNavItems.filter((item) => {
+      if (item.requiresAdmin && !this.auth.canDeleteInventory()) return false;
+      if (item.requiresManager && !this.auth.canManageInventory()) return false;
+      if (item.requiresAuth && !this.auth.authenticated()) return false;
+      return true;
+    }),
+  );
 
   ngOnInit(): void {
     void this.refreshHealth();
@@ -52,23 +66,24 @@ export class App implements OnInit {
   async refreshHealth(): Promise<void> {
     try {
       const health = await firstValueFrom(this.api.checkHealth());
-      this.dbHealthy.set(health.database === 'connected');
-      this.dbStatusLabel.set(
-        health.database === 'connected'
-          ? 'PostgreSQL Connected'
-          : 'PostgreSQL Unavailable',
-      );
-      this.redisStatusLabel.set(
-        health.redis ? `Redis: ${health.redis.status}` : 'Redis: n/a',
-      );
-      this.firebaseStatusLabel.set(
-        health.firebase ? `Firebase: ${health.firebase.status}` : 'Firebase: n/a',
-      );
+      const pgOk = health.database === 'connected';
+      this.dbHealthy.set(pgOk);
+
+      if (!pgOk) {
+        this.dbStatusLabel.set('Database Unavailable');
+      } else if (health.status === 'degraded') {
+        this.dbStatusLabel.set('Degraded Mode');
+      } else {
+        this.dbStatusLabel.set('All Systems Operational');
+      }
+
+      const redisState = health.redis?.status === 'connected' ? 'Cache On' : 'Cache Off';
+      const mqState = health.rabbitmq?.status === 'connected' ? 'Queue On' : 'Queue Off';
+      this.serviceSummaryLabel.set(`Database · ${redisState} · ${mqState}`);
     } catch {
       this.dbHealthy.set(false);
-      this.dbStatusLabel.set('Backend / PG Offline');
-      this.redisStatusLabel.set('Redis: unknown');
-      this.firebaseStatusLabel.set('Firebase: unknown');
+      this.dbStatusLabel.set('Services Offline');
+      this.serviceSummaryLabel.set('Unable to reach backend');
     }
   }
 }

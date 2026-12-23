@@ -3,6 +3,7 @@ import { Response } from 'express';
 import { DataSource } from 'typeorm';
 import { Public } from '../auth/decorators/public.decorator';
 import { FirebaseService } from '../firebase/firebase.service';
+import { RabbitMqService } from '../messaging/rabbitmq.service';
 import { RedisService } from '../redis/redis.service';
 
 @Public()
@@ -12,6 +13,7 @@ export class HealthController {
     private readonly dataSource: DataSource,
     @Optional() private readonly redisService?: RedisService,
     @Optional() private readonly firebaseService?: FirebaseService,
+    @Optional() private readonly rabbitMqService?: RabbitMqService,
   ) {}
 
   @Get()
@@ -45,16 +47,22 @@ export class HealthController {
     const firebase = this.firebaseService
       ? this.firebaseService.getHealthSnapshot()
       : undefined;
+    const rabbitmq = this.rabbitMqService
+      ? await this.rabbitMqService.getHealthSnapshot()
+      : undefined;
 
     const redisDegraded = Boolean(redis && redis.enabled && redis.status !== 'connected');
     const firebaseDegraded = Boolean(
       firebase && firebase.enabled && firebase.status !== 'connected',
     );
+    const rabbitmqDegraded = Boolean(
+      rabbitmq && rabbitmq.enabled && rabbitmq.status !== 'connected',
+    );
 
     const payload = {
       status: !dbConnected
         ? 'unavailable'
-        : redisDegraded || firebaseDegraded
+        : redisDegraded || firebaseDegraded || rabbitmqDegraded
           ? 'degraded'
           : 'ok',
       database: dbConnected ? 'connected' : 'unavailable',
@@ -84,6 +92,7 @@ export class HealthController {
         : undefined,
       redis,
       firebase,
+      rabbitmq,
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     };

@@ -186,7 +186,144 @@ export interface HealthStatus {
   };
   redis?: RedisHealthSnapshot;
   firebase?: FirebaseHealthSnapshot;
+  rabbitmq?: RabbitMqHealthSnapshot;
   uptimeSeconds: number;
+  timestamp: string;
+}
+
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'INSUFFICIENT_STOCK' | 'CANCELLED';
+export type OrderInventoryStatus = 'PENDING' | 'RESERVED' | 'FAILED';
+export type OrderNotificationStatus = 'PENDING' | 'SENT' | 'FAILED';
+
+export interface OrderItem {
+  id: string;
+  orderId: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  status: OrderStatus;
+  inventoryStatus: OrderInventoryStatus;
+  notificationStatus: OrderNotificationStatus;
+  totalAmount: number;
+  notes: string | null;
+  failureReason: string | null;
+  items: OrderItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateOrderRequest {
+  customerName: string;
+  customerEmail: string;
+  notes?: string;
+  items: Array<{ productId: string; quantity: number }>;
+}
+
+export interface PaginatedOrders {
+  items: Order[];
+  meta: PaginationMeta;
+}
+
+export interface OutboxEventRecord {
+  id: string;
+  aggregateType: string;
+  aggregateId: string;
+  eventType: string;
+  routingKey: string;
+  status: 'PENDING' | 'PUBLISHED' | 'FAILED';
+  attempts: number;
+  maxAttempts: number;
+  lastError: string | null;
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+export interface ProcessedEventRecord {
+  id: string;
+  consumerName: string;
+  eventId: string;
+  eventType: string;
+  routingKey: string;
+  outcome: string;
+  processedAt: string;
+}
+
+export interface OrderNotificationRecord {
+  id: string;
+  orderId: string;
+  eventId: string;
+  recipientEmail: string;
+  recipientName: string;
+  notificationType: 'ORDER_CONFIRMATION' | 'ORDER_FAILED_ALERT';
+  subject: string;
+  message: string;
+  status: 'SENT' | 'FAILED';
+  attemptCount: number;
+  createdAt: string;
+}
+
+export interface DeadLetterEventRecord {
+  id: string;
+  eventId: string;
+  queueName: string;
+  consumerName: string;
+  eventType: string;
+  routingKey: string;
+  errorMessage: string;
+  retryCount: number;
+  status: 'DEAD' | 'REQUEUED' | 'RESOLVED';
+  failedAt: string;
+  requeuedAt: string | null;
+}
+
+export interface RabbitMqHealthSnapshot {
+  enabled: boolean;
+  status: 'connected' | 'disconnected' | 'disabled';
+  exchange: string;
+  dlx: string;
+  maxRetries: number;
+  retryDelayMs: number;
+  lastError: string | null;
+  queues: Array<{
+    queue: string;
+    messageCount: number;
+    consumerCount: number;
+  }>;
+  consumers: Array<{
+    consumerName: string;
+    queueName: string;
+    paused: boolean;
+    active: boolean;
+  }>;
+  metrics: {
+    publishedCount: number;
+    consumedCount: number;
+    retriedCount: number;
+    dlqCount: number;
+  };
+}
+
+export interface EventsOverview {
+  broker: RabbitMqHealthSnapshot;
+  outbox: {
+    pending: number;
+    published: number;
+    failed: number;
+  };
+  dlq: {
+    dead: number;
+  };
+  processedTotal: number;
   timestamp: string;
 }
 

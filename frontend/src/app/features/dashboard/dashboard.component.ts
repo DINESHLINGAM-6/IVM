@@ -22,114 +22,124 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
   ],
   template: `
     <div class="space-y-6">
-      <!-- Page Header -->
-      <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-slate-900">
-            Inventory Operations Overview
-          </h1>
-          <p class="mt-1 text-sm text-slate-600">
-            Live aggregate metrics queried from PostgreSQL across categories, products, and ACID stock movements.
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2.5">
-          <span
-            class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium"
-            [class]="
-              realtime.connected()
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-slate-200 bg-slate-100 text-slate-600'
-            "
-          >
-            <span
-              class="h-2 w-2 rounded-full"
-              [class]="realtime.connected() ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"
-            ></span>
-            {{ realtime.transport() === 'firebase_rtdb' ? 'Firebase RTDB Live' : realtime.connected() ? 'Live Sync Active' : 'Live Sync Offline' }}
-          </span>
-          <button
-            type="button"
-            (click)="loadSummary()"
-            class="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Refresh Metrics
-          </button>
-          <a
-            routerLink="/products"
-            class="inline-flex min-h-11 items-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
-          >
-            Manage Catalog <span aria-hidden="true" class="ml-1">→</span>
-          </a>
+      <!-- Executive Hero Header -->
+      <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 text-white shadow-lg sm:p-8">
+        <div class="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-indigo-500/20 blur-2xl" aria-hidden="true"></div>
+        <div class="pointer-events-none absolute -bottom-14 left-1/3 h-40 w-40 rounded-full bg-sky-500/15 blur-2xl" aria-hidden="true"></div>
+
+        <div class="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <span class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-indigo-200 backdrop-blur-xs">
+              <span
+                class="h-2 w-2 rounded-full"
+                [class]="realtime.connected() ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'"
+              ></span>
+              {{ realtime.transport() === 'firebase_rtdb' ? 'Live Cloud Sync' : realtime.connected() ? 'Live Sync Active' : 'Live Sync Offline' }}
+            </span>
+            <h1 class="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              Inventory Operations Overview
+            </h1>
+            <p class="mt-1.5 max-w-2xl text-sm text-slate-300">
+              Real-time stock valuation, category performance, low-stock alerts, and recent inventory activity.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              (click)="loadSummary()"
+              class="min-h-11 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/20"
+            >
+              Refresh Metrics
+            </button>
+            <a
+              routerLink="/products"
+              class="inline-flex min-h-11 items-center rounded-xl bg-indigo-500 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-400"
+            >
+              Manage Catalog <span aria-hidden="true" class="ml-1.5">→</span>
+            </a>
+          </div>
         </div>
       </div>
 
       @if (loading() && !summary()) {
         <div role="status" aria-label="Loading dashboard metrics" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           @for (i of [1, 2, 3, 4]; track i) {
-            <div class="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"></div>
+            <div class="h-36 animate-pulse rounded-2xl border border-slate-200/80 bg-white/90 p-5 shadow-sm"></div>
           }
         </div>
       } @else if (summary(); as data) {
         <!-- 4 Executive KPI Cards -->
         <section aria-label="Key performance metrics" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div class="relative overflow-hidden rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm transition hover:shadow-md">
+            <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500" aria-hidden="true"></div>
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Total Valuation
               </span>
-              <span class="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700">
+              <span class="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
                 Asset Value
               </span>
             </div>
             <p class="mt-3 text-3xl font-bold tracking-tight text-slate-900">
               {{ data.metrics.totalInventoryValue | currency }}
             </p>
-            <p class="mt-1 text-xs text-slate-600">
+            <p class="mt-1.5 text-xs text-slate-600">
               Across {{ data.metrics.totalCategories }} active categories
             </p>
           </div>
 
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div class="relative overflow-hidden rounded-2xl border border-sky-100 bg-white p-5 shadow-sm transition hover:shadow-md">
+            <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-cyan-500" aria-hidden="true"></div>
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Active SKUs
               </span>
-              <span class="rounded-lg bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-800">
+              <span class="rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">
                 Catalog
               </span>
             </div>
             <p class="mt-3 text-3xl font-bold tracking-tight text-slate-900">
               {{ data.metrics.totalProducts }}
             </p>
-            <p class="mt-1 text-xs text-slate-600">
-              Distinct products tracked in SQL
+            <p class="mt-1.5 text-xs text-slate-600">
+              Distinct products in catalog
             </p>
           </div>
 
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div class="relative overflow-hidden rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm transition hover:shadow-md">
+            <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500" aria-hidden="true"></div>
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Units On Hand
               </span>
-              <span class="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">
+              <span class="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
                 Stock
               </span>
             </div>
             <p class="mt-3 text-3xl font-bold tracking-tight text-slate-900">
               {{ data.metrics.totalUnits }}
             </p>
-            <p class="mt-1 text-xs text-slate-600">
-              Sum of verified product quantities
+            <p class="mt-1.5 text-xs text-slate-600">
+              Total verified units in stock
             </p>
           </div>
 
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div class="relative overflow-hidden rounded-2xl border border-amber-100 bg-white p-5 shadow-sm transition hover:shadow-md">
+            <div
+              class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r"
+              [class]="
+                data.metrics.lowStockCount + data.metrics.outOfStockCount > 0
+                  ? 'from-amber-500 to-rose-500'
+                  : 'from-emerald-500 to-teal-500'
+              "
+              aria-hidden="true"
+            ></div>
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Attention Required
               </span>
               <span
-                class="rounded-lg px-2 py-1 text-xs font-semibold"
+                class="rounded-lg px-2.5 py-1 text-xs font-semibold"
                 [class]="
                   data.metrics.lowStockCount + data.metrics.outOfStockCount > 0
                     ? 'bg-amber-50 text-amber-800'
@@ -142,7 +152,7 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
             <p class="mt-3 text-3xl font-bold tracking-tight text-slate-900">
               {{ data.metrics.lowStockCount + data.metrics.outOfStockCount }}
             </p>
-            <p class="mt-1 text-xs text-slate-600">
+            <p class="mt-1.5 text-xs text-slate-600">
               {{ data.metrics.lowStockCount }} low stock • {{ data.metrics.outOfStockCount }} out of stock
             </p>
           </div>
@@ -151,24 +161,24 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
         <!-- Visualization + Low Stock Queue -->
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <!-- Category Valuation Chart -->
-          <section aria-labelledby="cat-valuation-heading" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-7">
+          <section aria-labelledby="cat-valuation-heading" class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-7">
             <div class="flex items-center justify-between">
               <div>
                 <h2 id="cat-valuation-heading" class="text-base font-semibold text-slate-900">
                   Inventory Value by Category
                 </h2>
                 <p class="text-xs text-slate-600">
-                  Aggregated via SQL <code class="font-mono">LEFT JOIN + GROUP BY</code>
+                  Valuation breakdown across product categories
                 </p>
               </div>
-              <a routerLink="/categories" class="inline-flex min-h-10 items-center text-xs font-semibold text-indigo-700 hover:text-indigo-800">
+              <a routerLink="/categories" class="inline-flex min-h-10 items-center rounded-lg px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 hover:text-indigo-800">
                 Categories <span aria-hidden="true" class="ml-1">→</span>
               </a>
             </div>
 
             <div class="mt-5 space-y-4">
               @for (cat of data.categoryBreakdown; track cat.id) {
-                <div>
+                <div class="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
                   <div class="flex items-center justify-between text-xs">
                     <div class="flex items-center gap-2 font-medium text-slate-800">
                       <span
@@ -176,8 +186,8 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
                         class="h-2.5 w-2.5 rounded-full"
                         [style.background-color]="cat.color"
                       ></span>
-                      <span>{{ cat.name }}</span>
-                      <span class="text-slate-600">({{ cat.productCount }} SKUs • {{ cat.totalUnits }} units)</span>
+                      <span class="font-semibold text-slate-900">{{ cat.name }}</span>
+                      <span class="text-slate-500">({{ cat.productCount }} SKUs • {{ cat.totalUnits }} units)</span>
                     </div>
                     <span class="font-mono font-semibold text-slate-900">
                       {{ cat.totalValue | currency }}
@@ -189,7 +199,7 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
                     [attr.aria-valuenow]="valuePercent(cat.totalValue)"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    class="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+                    class="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/80"
                   >
                     <div
                       class="h-full rounded-full transition-all duration-500"
@@ -203,25 +213,25 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
           </section>
 
           <!-- Low Stock Action Queue -->
-          <section aria-labelledby="low-stock-heading" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
+          <section aria-labelledby="low-stock-heading" class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-5">
             <div class="flex items-center justify-between">
               <div>
                 <h2 id="low-stock-heading" class="text-base font-semibold text-slate-900">Low-Stock Queue</h2>
-                <p class="text-xs text-slate-600">SKUs at or below alert threshold</p>
+                <p class="text-xs text-slate-600">Items at or below alert threshold</p>
               </div>
-              <a routerLink="/products" class="inline-flex min-h-10 items-center text-xs font-semibold text-indigo-700 hover:text-indigo-800">
+              <a routerLink="/products" class="inline-flex min-h-10 items-center rounded-lg px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 hover:text-indigo-800">
                 View All <span aria-hidden="true" class="ml-1">→</span>
               </a>
             </div>
 
             @if (data.lowStockProducts.length === 0) {
-              <div class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+              <div class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-medium text-emerald-900">
                 All SKUs are currently above their low-stock thresholds.
               </div>
             } @else {
               <div class="mt-4 divide-y divide-slate-100">
                 @for (item of data.lowStockProducts; track item.id) {
-                  <div class="flex items-center justify-between gap-3 py-3">
+                  <div class="flex items-center justify-between gap-3 rounded-lg px-2 py-3 transition hover:bg-slate-50">
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-2">
                         <span class="font-mono text-[11px] font-semibold text-slate-600">
@@ -243,7 +253,7 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
                       type="button"
                       (click)="restockProduct.set(item)"
                       [attr.aria-label]="'Restock ' + item.name"
-                      class="min-h-10 shrink-0 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                      class="min-h-10 shrink-0 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
                     >
                       + Restock
                     </button>
@@ -255,37 +265,37 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
         </div>
 
         <!-- Recent Stock Movements Timeline -->
-        <section aria-labelledby="recent-movements-heading" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <section aria-labelledby="recent-movements-heading" class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <div class="flex items-center justify-between">
             <div>
               <h2 id="recent-movements-heading" class="text-base font-semibold text-slate-900">
-                Recent ACID Stock Movements
+                Recent Stock Activity
               </h2>
               <p class="text-xs text-slate-600">
-                Immutable audit trail committed alongside product quantity updates
+                Audit trail of recent inventory updates
               </p>
             </div>
-            <a routerLink="/movements" class="inline-flex min-h-10 items-center text-xs font-semibold text-indigo-700 hover:text-indigo-800">
+            <a routerLink="/movements" class="inline-flex min-h-10 items-center rounded-lg px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 hover:text-indigo-800">
               Full Ledger <span aria-hidden="true" class="ml-1">→</span>
             </a>
           </div>
 
           <div class="mt-4 overflow-x-auto">
             <table class="min-w-full divide-y divide-slate-100 text-left text-xs">
-              <caption class="sr-only">Recent ACID stock movements</caption>
-              <thead class="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+              <caption class="sr-only">Recent stock activity</caption>
+              <thead class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                 <tr>
-                  <th scope="col" class="py-2.5 pr-4">Type</th>
+                  <th scope="col" class="rounded-l-lg py-2.5 pl-3 pr-4">Type</th>
                   <th scope="col" class="py-2.5 pr-4">Product</th>
                   <th scope="col" class="py-2.5 pr-4">Flow</th>
                   <th scope="col" class="py-2.5 pr-4">Reason</th>
-                  <th scope="col" class="py-2.5 text-right">Time</th>
+                  <th scope="col" class="rounded-r-lg py-2.5 pr-3 text-right">Time</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 @for (mov of data.recentMovements; track mov.id) {
-                  <tr>
-                    <td class="py-3 pr-4">
+                  <tr class="transition hover:bg-slate-50/80">
+                    <td class="py-3 pl-3 pr-4">
                       <span
                         class="rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold"
                         [class]="
@@ -301,13 +311,13 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
                     </td>
                     <td class="py-3 pr-4">
                       <span class="font-medium text-slate-900">{{ mov.product?.name }}</span>
-                      <span class="ml-1.5 font-mono text-[11px] text-slate-600">
+                      <span class="ml-1.5 font-mono text-[11px] text-slate-500">
                         {{ mov.product?.sku }}
                       </span>
                     </td>
                     <td class="py-3 pr-4 font-mono">
                       <span class="text-slate-600">{{ mov.previousQuantity }}</span>
-                      <span aria-hidden="true" class="mx-1 text-slate-500">→</span>
+                      <span aria-hidden="true" class="mx-1 text-slate-400">→</span>
                       <span class="font-bold text-slate-900">{{ mov.newQuantity }}</span>
                       <span
                         class="ml-1.5 font-semibold"
@@ -318,7 +328,7 @@ import { StockAdjustmentModalComponent } from '../products/stock-adjustment-moda
                       </span>
                     </td>
                     <td class="py-3 pr-4 text-slate-700">{{ mov.reason }}</td>
-                    <td class="py-3 text-right text-slate-600">
+                    <td class="py-3 pr-3 text-right text-slate-500">
                       {{ mov.createdAt | date: 'short' }}
                     </td>
                   </tr>

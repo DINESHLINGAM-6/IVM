@@ -7,12 +7,20 @@ import {
   CacheBenchmarkResult,
   Category,
   CreateCategoryRequest,
+  CreateOrderRequest,
   CreateProductRequest,
   DashboardSummary,
+  DeadLetterEventRecord,
+  EventsOverview,
   FirebaseHealthSnapshot,
   HealthStatus,
+  Order,
+  OrderNotificationRecord,
+  OutboxEventRecord,
   PaginatedMovements,
+  PaginatedOrders,
   PaginatedProducts,
+  ProcessedEventRecord,
   Product,
   ProductQueryParams,
   RedisHealthSnapshot,
@@ -144,6 +152,100 @@ export class ApiService {
     return this.http.get<PaginatedMovements>(`${this.baseUrl}/stock-movements`, {
       params,
     });
+  }
+
+  // --- Orders & Event-Driven Pipeline (Day 4) ---
+  getOrders(paramsObj: { search?: string; status?: string; page?: number; limit?: number } = {}): Observable<PaginatedOrders> {
+    let params = new HttpParams();
+    if (paramsObj.search?.trim()) params = params.set('search', paramsObj.search.trim());
+    if (paramsObj.status) params = params.set('status', paramsObj.status);
+    if (paramsObj.page) params = params.set('page', String(paramsObj.page));
+    if (paramsObj.limit) params = params.set('limit', String(paramsObj.limit));
+    return this.http.get<PaginatedOrders>(`${this.baseUrl}/orders`, { params });
+  }
+
+  getOrder(id: string): Observable<Order & { outboxEvents: OutboxEventRecord[]; notifications: OrderNotificationRecord[] }> {
+    return this.http.get<Order & { outboxEvents: OutboxEventRecord[]; notifications: OrderNotificationRecord[] }>(
+      `${this.baseUrl}/orders/${id}`,
+    );
+  }
+
+  createOrder(payload: CreateOrderRequest): Observable<{
+    order: Order;
+    outboxEvent: { id: string; eventType: string; routingKey: string; status: string };
+  }> {
+    return this.http.post<{
+      order: Order;
+      outboxEvent: { id: string; eventType: string; routingKey: string; status: string };
+    }>(`${this.baseUrl}/orders`, payload);
+  }
+
+  cancelOrder(id: string): Observable<Order> {
+    return this.http.post<Order>(`${this.baseUrl}/orders/${id}/cancel`, {});
+  }
+
+  getEventsOverview(): Observable<EventsOverview> {
+    return this.http.get<EventsOverview>(`${this.baseUrl}/events/overview`);
+  }
+
+  getOutboxEvents(): Observable<OutboxEventRecord[]> {
+    return this.http.get<OutboxEventRecord[]>(`${this.baseUrl}/events/outbox`);
+  }
+
+  getProcessedEvents(): Observable<ProcessedEventRecord[]> {
+    return this.http.get<ProcessedEventRecord[]>(`${this.baseUrl}/events/processed`);
+  }
+
+  getDlqEvents(): Observable<DeadLetterEventRecord[]> {
+    return this.http.get<DeadLetterEventRecord[]>(`${this.baseUrl}/events/dlq`);
+  }
+
+  dispatchOutbox(): Observable<{ claimed: number; published: number; failed: number }> {
+    return this.http.post<{ claimed: number; published: number; failed: number }>(
+      `${this.baseUrl}/events/outbox/dispatch`,
+      {},
+    );
+  }
+
+  replayOutboxEvent(id: string): Observable<{ replayed: boolean; eventId: string; message: string }> {
+    return this.http.post<{ replayed: boolean; eventId: string; message: string }>(
+      `${this.baseUrl}/events/outbox/${id}/replay`,
+      {},
+    );
+  }
+
+  requeueDlqEvent(id: string): Observable<{ requeued: boolean; id: string; targetQueue: string }> {
+    return this.http.post<{ requeued: boolean; id: string; targetQueue: string }>(
+      `${this.baseUrl}/events/dlq/${id}/requeue`,
+      {},
+    );
+  }
+
+  toggleConsumerState(
+    consumer: 'inventory' | 'notification',
+    paused: boolean,
+  ): Observable<{ consumerName: string; paused: boolean; active: boolean }> {
+    return this.http.post<{ consumerName: string; paused: boolean; active: boolean }>(
+      `${this.baseUrl}/events/consumers/${consumer}/state`,
+      { paused },
+    );
+  }
+
+  getNotifications(): Observable<OrderNotificationRecord[]> {
+    return this.http.get<OrderNotificationRecord[]>(`${this.baseUrl}/notifications`);
+  }
+
+  getNotificationFailureMode(): Observable<{ simulateFailure: boolean }> {
+    return this.http.get<{ simulateFailure: boolean }>(
+      `${this.baseUrl}/notifications/failure-mode`,
+    );
+  }
+
+  setNotificationFailureMode(enabled: boolean): Observable<{ simulateFailure: boolean }> {
+    return this.http.post<{ simulateFailure: boolean }>(
+      `${this.baseUrl}/notifications/failure-mode`,
+      { enabled },
+    );
   }
 
   /**

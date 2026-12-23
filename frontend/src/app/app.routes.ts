@@ -9,6 +9,7 @@ import { UnauthorizedPageComponent } from './features/auth/unauthorized-page.com
 import { CategoriesPageComponent } from './features/categories/categories-page.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
 import { MovementsPageComponent } from './features/movements/movements-page.component';
+import { OrdersPageComponent } from './features/orders/orders-page.component';
 import { ProductsPageComponent } from './features/products/products-page.component';
 
 export const routes: Routes = [
@@ -30,6 +31,12 @@ export const routes: Routes = [
     component: ProductsPageComponent,
     canActivate: [authGuard],
     title: 'Products — IVM Console',
+  },
+  {
+    path: 'orders',
+    component: OrdersPageComponent,
+    canActivate: [authGuard],
+    title: 'Orders — IVM Console',
   },
   {
     path: 'categories',

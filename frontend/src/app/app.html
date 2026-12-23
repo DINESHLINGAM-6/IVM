@@ -5,7 +5,7 @@
   Skip to main content
 </a>
 
-<div class="flex min-h-screen bg-slate-50 text-slate-900">
+<div class="flex min-h-screen bg-gradient-to-br from-indigo-100 via-slate-200 to-sky-100 text-slate-900">
   <!-- Mobile Backdrop -->
   @if (mobileNavOpen()) {
     <div
@@ -20,7 +20,7 @@
     id="primary-sidebar"
     aria-label="Workspace navigation"
     (keydown.escape)="mobileNavOpen.set(false)"
-    class="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-slate-950 text-slate-200 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0"
+    class="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-slate-800/80 bg-slate-900 text-slate-200 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0"
     [class.-translate-x-full]="!mobileNavOpen()"
     [class.translate-x-0]="mobileNavOpen()"
   >
@@ -35,7 +35,7 @@
         </div>
         <div>
           <p class="text-sm font-bold tracking-tight text-white">Inventory Console</p>
-          <p class="text-[11px] text-slate-300">PG 17 • Redis • Firebase</p>
+          <p class="text-[11px] text-slate-400">Enterprise Operations</p>
         </div>
       </div>
       <button
@@ -49,37 +49,31 @@
     </div>
 
     <!-- Navigation -->
-    <nav aria-label="Primary navigation" class="flex-1 space-y-1.5 px-3 py-5">
-      @for (item of navItems; track item.path) {
+    <nav aria-label="Primary navigation" class="flex-1 space-y-1 px-3 py-5">
+      @for (item of navItems(); track item.path) {
         <a
           [routerLink]="item.path"
           (click)="mobileNavOpen.set(false)"
           routerLinkActive="bg-indigo-600 text-white shadow-xs"
           ariaCurrentWhenActive="page"
-          class="flex min-h-11 items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-900 hover:text-white"
+          class="flex min-h-11 items-center rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-900 hover:text-white"
         >
           <span>{{ item.label }}</span>
-          <span
-            class="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-200"
-            aria-hidden="true"
-          >
-            {{ item.badge }}
-          </span>
         </a>
       }
     </nav>
 
-    <!-- Live DB Status Card -->
+    <!-- System Status Card -->
     <div class="border-t border-slate-800 p-4">
       <button
         type="button"
         (click)="refreshHealth()"
-        [attr.aria-label]="'System health: ' + dbStatusLabel() + '. Activate to recheck PostgreSQL connection.'"
+        [attr.aria-label]="'System status: ' + dbStatusLabel() + '. Activate to refresh.'"
         class="min-h-11 w-full rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-left transition hover:border-slate-700"
       >
         <div class="flex items-center justify-between">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-            System Health
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            System Status
           </span>
           <span
             aria-hidden="true"
@@ -90,10 +84,9 @@
           ></span>
         </div>
         <p class="mt-1 text-xs font-semibold text-white">{{ dbStatusLabel() }}</p>
-        <p class="mt-0.5 font-mono text-[10px] text-slate-300">
-          {{ redisStatusLabel() }} • {{ firebaseStatusLabel() }}
+        <p class="mt-0.5 text-[11px] text-slate-400">
+          {{ serviceSummaryLabel() }}
         </p>
-        <p class="mt-0.5 font-mono text-[10px] text-slate-400">GET /api/health (click to test)</p>
       </button>
     </div>
   </aside>
@@ -101,7 +94,7 @@
   <!-- Main Column -->
   <div class="flex min-w-0 flex-1 flex-col">
     <!-- Top Bar -->
-    <header class="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md sm:px-6">
+    <header class="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur-md sm:px-6">
       <div class="flex items-center gap-3">
         <button
           type="button"
@@ -114,14 +107,16 @@
           <span aria-hidden="true">☰</span>
         </button>
         <div
-          class="hidden items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 font-mono text-[11px] text-slate-700 sm:flex"
-          aria-label="Application stack endpoints"
+          class="hidden items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 sm:flex"
+          aria-label="Live synchronization status"
         >
-          <span class="font-semibold text-indigo-700">Angular :4200</span>
-          <span aria-hidden="true">→</span>
-          <span class="font-semibold text-emerald-800">NestJS :3000</span>
-          <span aria-hidden="true">→</span>
-          <span class="font-semibold text-sky-800">PG + Redis + RTDB</span>
+          <span
+            class="h-2 w-2 rounded-full"
+            [class.bg-emerald-500]="realtime.connected()"
+            [class.bg-amber-400]="!realtime.connected()"
+            aria-hidden="true"
+          ></span>
+          <span>{{ realtime.connected() ? 'Live Sync Active' : 'Connecting...' }}</span>
         </div>
       </div>
 
@@ -160,7 +155,7 @@
             (click)="auth.login()"
             class="inline-flex min-h-11 items-center rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
-            Sign in (Keycloak)
+            Sign In
           </button>
         }
 
@@ -169,19 +164,14 @@
           (click)="traceService.toggleDrawer()"
           [attr.aria-expanded]="traceService.drawerOpen()"
           aria-controls="request-inspector-drawer"
-          [attr.aria-label]="'Toggle Request Inspector drawer, ' + traceService.entries().length + ' captured requests'"
-          class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-slate-950 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+          [attr.aria-label]="'Toggle Activity Inspector drawer, ' + traceService.entries().length + ' captured requests'"
+          class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
         >
-          <span class="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true"></span>
-          <span>Request Inspector</span>
-          <span class="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-indigo-200">
+          <span class="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+          <span>Activity</span>
+          <span class="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
             {{ traceService.entries().length }}
           </span>
-          @if (traceService.errorCount() > 0) {
-            <span class="rounded-md bg-rose-500/25 px-1.5 py-0.5 font-mono text-[10px] text-rose-200">
-              {{ traceService.errorCount() }} err
-            </span>
-          }
         </button>
       </div>
     </header>
